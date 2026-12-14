@@ -99,3 +99,4 @@ Open **Exercise** in the sidebar (or **🏃 EXERCISE** on the dashboard) to log 
     python3 -m pytest tests -q
 
 `tests/test_exercise.py` covers the calculations, validation, per-user access, CRUD, aggregation and goals. `tests/test_app.py` drives the real Streamlit pages with Streamlit's AppTest. Each test uses its own temporary database.
+# Nutrition-estimate
