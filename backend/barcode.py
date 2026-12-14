@@ -13,10 +13,10 @@ from __future__ import annotations
 import json
 import math
 import re
-import sqlite3
-from contextlib import closing
 
 import requests
+
+from backend import db
 
 API_URL = 'https://world.openfoodfacts.org/api/v2/product/{code}.json'
 FIELDS = ('product_name,product_name_en,generic_name,brands,quantity,product_quantity_unit,'
@@ -146,19 +146,20 @@ class SavedProducts:
 
     def __init__(self, path):
         self.path = path
-        with closing(sqlite3.connect(self.path)) as conn, conn:
-            conn.execute("""CREATE TABLE IF NOT EXISTS saved_product (
-                user_id TEXT NOT NULL, code TEXT NOT NULL, name TEXT NOT NULL, brand TEXT NOT NULL,
-                unit TEXT NOT NULL, per_100 TEXT NOT NULL, PRIMARY KEY (user_id, code))""")
+        if db.first_use('products'):
+            with db.connect(self.path) as conn:
+                conn.execute("""CREATE TABLE IF NOT EXISTS saved_product (
+                    user_id TEXT NOT NULL, code TEXT NOT NULL, name TEXT NOT NULL, brand TEXT NOT NULL,
+                    unit TEXT NOT NULL, per_100 TEXT NOT NULL, PRIMARY KEY (user_id, code))""")
 
     def save(self, user_id, product):
-        with closing(sqlite3.connect(self.path)) as conn, conn:
+        with db.connect(self.path) as conn:
             conn.execute('INSERT OR REPLACE INTO saved_product VALUES (?, ?, ?, ?, ?, ?)',
                          (str(user_id), product['code'], product['name'], product['brand'],
                           product['unit'], json.dumps(product['per_100'])))
 
     def get(self, user_id, code):
-        with closing(sqlite3.connect(self.path)) as conn:
+        with db.connect(self.path) as conn:
             row = conn.execute('SELECT name, brand, unit, per_100 FROM saved_product WHERE user_id = ? AND code = ?',
                                (str(user_id), code)).fetchone()
         return manual_product(row[0], row[1], row[2], json.loads(row[3]), code) if row else None

@@ -1,13 +1,14 @@
 """Nutrition values, starting portions and the nutrition estimate."""
+import csv
 from functools import lru_cache
-
-import pandas as pd
 
 from backend.paths import DATA
 
 NUTRITION_REF_PATH = DATA / 'nutrition_per_100g.csv'
 # Every food with nutrition values; edit data/nutrition_per_100g.csv to add more.
-FOODS = pd.read_csv(NUTRITION_REF_PATH)['food_class'].tolist()
+with open(NUTRITION_REF_PATH, encoding='utf-8') as _file:
+    ROWS = list(csv.DictReader(_file))
+FOODS = [row['food_class'] for row in ROWS]
 NUTRIENTS = {'Calorie': ('Calories','kcal'), 'Protein': ('Protein','g'), 'CHO': ('Carbohydrates','g'), 'Fat': ('Fat','g'), 'Fiber': ('Fiber','g'), 'GL': ('Glycemic load','')}
 NUTRIENT_COLUMNS = {
     'Calorie': 'calories_kcal', 'Protein': 'protein_g', 'CHO': 'carbs_g',
@@ -40,13 +41,9 @@ def food_title(food):
 
 @lru_cache(maxsize=1)
 def nutrition_reference():
-    data = pd.read_csv(NUTRITION_REF_PATH).set_index('food_class')
     return {
-        food: {
-            key: (float(row[column]) if pd.notna(row[column]) else None)
-            for key, column in NUTRIENT_COLUMNS.items()
-        }
-        for food, row in data.iterrows()
+        row['food_class']: {key: float(row[column]) if row[column] else None for key, column in NUTRIENT_COLUMNS.items()}
+        for row in ROWS
     }
 
 

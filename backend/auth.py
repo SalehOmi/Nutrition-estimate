@@ -17,11 +17,10 @@ import hmac
 import os
 import re
 import secrets
-import sqlite3
-from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from backend import db
 from backend.exercise import MAX_WEIGHT, MIN_WEIGHT, ValidationError
 
 GENDERS = ('male', 'female')
@@ -116,21 +115,11 @@ def validate_new_password(password, confirm):
 class UserStore:
     def __init__(self, path):
         self.path = Path(path)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.migrate()
+        if db.first_use('accounts'):
+            self.migrate()
 
-    @contextmanager
     def connect(self):
-        conn = sqlite3.connect(self.path)
-        conn.row_factory = sqlite3.Row
-        try:
-            yield conn
-            conn.commit()
-        except Exception:
-            conn.rollback()
-            raise
-        finally:
-            conn.close()
+        return db.connect(self.path)
 
     # ---- schema --------------------------------------------------------------
     def migrate(self):
@@ -149,7 +138,10 @@ class UserStore:
                 conn.execute('DROP TABLE app_user_old')
             else:
                 conn.executescript(SCHEMA)
-            if conn.execute('SELECT COUNT(*) FROM app_user WHERE is_admin = 1').fetchone()[0] == 0:
+            # On a public website the well-known default password would let anyone in, so there the
+            # admin is only created when MEALWISE_ADMIN_PASSWORD is set.
+            allowed = os.environ.get('MEALWISE_ADMIN_PASSWORD') or not os.environ.get('VERCEL')
+            if allowed and conn.execute('SELECT COUNT(*) FROM app_user WHERE is_admin = 1').fetchone()[0] == 0:
                 username = os.environ.get('MEALWISE_ADMIN_USERNAME') or DEFAULT_ADMIN_USERNAME
                 password = os.environ.get('MEALWISE_ADMIN_PASSWORD') or DEFAULT_ADMIN_PASSWORD
                 now = datetime.now().isoformat(timespec='seconds')
@@ -160,7 +152,7 @@ class UserStore:
                         (username, hash_password(password), 'Administrator',
                          int(password == DEFAULT_ADMIN_PASSWORD), now, now),
                     )
-                except sqlite3.IntegrityError:
+                except db.IntegrityError:
                     pass  # a regular user already took that username; an admin can be added from the Users page
 
     @staticmethod
@@ -199,7 +191,7 @@ class UserStore:
                     (username, hash_password(password), (display_name or '').strip() or username, profile['age'],
                      profile['weight_kg'], profile['gender'], int(is_admin), now, now),
                 ).lastrowid
-        except sqlite3.IntegrityError:
+        except db.IntegrityError:
             raise ValidationError(['That username is already taken.']) from None
         return self.get(user_id)
 
@@ -294,6 +286,6 @@ class UserStore:
             try:
                 logs, active = conn.execute(
                     'SELECT COUNT(*), COUNT(DISTINCT user_id) FROM exercise_log').fetchone()
-            except sqlite3.OperationalError:
+            except db.MissingTable:
                 logs, active = 0, 0
         return {'users': users, 'admins': admins, 'exercise_logs': logs, 'users_with_exercise': active}

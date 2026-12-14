@@ -5,7 +5,10 @@ Mealwise is a Streamlit food diary and nutrition dashboard built around the Food
 ## Project structure
 
 ```
-app.py                  starts the app and chooses the page
+app.py                  starts the Streamlit app and chooses the page
+web/                    the website version, for Vercel
+  server.py             FastAPI server: the pages and the /api data
+  static/               HTML, CSS and JavaScript
 frontend/               what the user sees (Streamlit)
   styles.py             colours, fonts and layout rules
   layout.py             sidebar menu and top bar
@@ -19,6 +22,7 @@ backend/                logic and saved data, no page code
   barcode.py            product lookup and saved products
   diary.py              meals, water and notes
   exercise.py           activities, calories burned and goals
+  db.py                 SQLite on your computer, MySQL or TiDB online
   paths.py              where the data and model folders are
 models/                 trained YOLO models (ONNX)
 data/                   nutrition values, mealwise.db (created on first run), reference tables
@@ -28,13 +32,13 @@ training/               older scripts for training on this computer
 tests/                  automated tests
 ```
 
-The frontend calls the backend directly as Python code; there is no separate web server for the backend.
+There are two versions of the app, and both use the same `backend/`: the Streamlit app (`app.py` and `frontend/`) and the website (`web/`).
 
 ## Run in VS Code
 
 Open this project folder in VS Code, open **Terminal → New Terminal**, then run:
 
-    python3 -m pip install -r requirements.txt
+    python3 -m pip install -r requirements-streamlit.txt
     python3 -m streamlit run app.py
 
 Open the localhost URL shown in the terminal, usually http://localhost:8501.
@@ -42,6 +46,23 @@ Open the localhost URL shown in the terminal, usually http://localhost:8501.
 The three-dot menu in the top bar contains Account, Preferences, and About. Account settings are stored for the current app session. Use the Back button to return to the previous section.
 
 Food entries can be selected manually and portions adjusted. Nutrition numbers are rough comparisons to similar whole meals in FoodBD; they are not per-ingredient lab values.
+
+## Website on Vercel
+
+Run it on your computer, then open http://localhost:8000:
+
+    python3 -m pip install -r requirements.txt uvicorn
+    python3 -m uvicorn web.server:app --reload
+
+Vercel reads `pyproject.toml` and runs `web/server.py`. Set these under **Project Settings → Environment Variables**:
+
+| Name | Value |
+|---|---|
+| `DATABASE_URL` | `mysql://user:password@host:4000/database` from TiDB Cloud or another MySQL server. Required: Vercel does not keep files. The tables are created on first use. |
+| `MEALWISE_ADMIN_PASSWORD` | Password of the first admin account. Without it no admin is created online, because the default password is public. |
+| `MEALWISE_TIMEZONE` | Optional. Decides when a new day starts. Default `BDT-6`, Bangladesh time. |
+
+`/api/health` shows whether the database is connected. Photos are made smaller in the browser and are not saved.
 
 ## Food photo recognition
 
@@ -95,8 +116,7 @@ Open **Exercise** in the sidebar (or **🏃 EXERCISE** on the dashboard) to log 
 
 ## Tests
 
-    python3 -m pip install -r requirements.txt -r requirements-dev.txt
+    python3 -m pip install -r requirements-streamlit.txt -r requirements-dev.txt
     python3 -m pytest tests -q
 
 `tests/test_exercise.py` covers the calculations, validation, per-user access, CRUD, aggregation and goals. `tests/test_app.py` drives the real Streamlit pages with Streamlit's AppTest. Each test uses its own temporary database.
-# Nutrition-estimate

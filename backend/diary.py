@@ -2,9 +2,9 @@
 from __future__ import annotations
 
 import json
-import sqlite3
-from contextlib import closing
 from datetime import date
+
+from backend import db
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS diary_meal (
@@ -25,15 +25,16 @@ class Diary:
 
     def __init__(self, path, user_id):
         self.path, self.user_id = path, str(user_id)
-        with closing(sqlite3.connect(self.path)) as conn, conn:
-            conn.executescript(SCHEMA)
+        if db.first_use('diary'):
+            with db.connect(self.path) as conn:
+                conn.executescript(SCHEMA)
 
     def _read(self, sql, *values):
-        with closing(sqlite3.connect(self.path)) as conn:
+        with db.connect(self.path) as conn:
             return conn.execute(sql, (self.user_id, *values)).fetchall()
 
     def _write(self, sql, *values):
-        with closing(sqlite3.connect(self.path)) as conn, conn:
+        with db.connect(self.path) as conn:
             conn.execute(sql, (self.user_id, *values))
 
     # ---- meals ----

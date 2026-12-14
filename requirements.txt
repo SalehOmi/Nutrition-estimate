@@ -1,7 +1,8 @@
-streamlit>=1.37
-pandas>=2.0
+fastapi>=0.115
+python-multipart>=0.0.9
 numpy>=1.24
 pillow>=10.1
 onnxruntime>=1.17
-altair>=5.0
 requests>=2.31
+certifi
+pymysql>=1.1

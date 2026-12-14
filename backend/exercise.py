@@ -19,13 +19,12 @@ the Compendium of Physical Activities and differ from person to person.
 from __future__ import annotations
 
 import os
-import sqlite3
 from collections import Counter, defaultdict
-from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+from backend import db
 from backend.paths import DATA
 
 INTENSITIES = ('light', 'moderate', 'vigorous')
@@ -451,22 +450,11 @@ class ExerciseStore:
 
     def __post_init__(self):
         self.path = Path(self.path)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.migrate()
+        if db.first_use('exercise'):
+            self.migrate()
 
-    @contextmanager
     def connect(self):
-        conn = sqlite3.connect(self.path)
-        conn.row_factory = sqlite3.Row
-        conn.execute('PRAGMA foreign_keys = ON')
-        try:
-            yield conn
-            conn.commit()
-        except Exception:
-            conn.rollback()
-            raise
-        finally:
-            conn.close()
+        return db.connect(self.path)
 
     # ---- migrations / seed ------------------------------------------------
     def migrate(self):
@@ -476,7 +464,10 @@ class ExerciseStore:
             if not row[0]:
                 conn.execute('INSERT INTO schema_version (version) VALUES (?)', (SCHEMA_VERSION,))
             if conn.execute('SELECT COUNT(*) FROM exercise_category').fetchone()[0] == 0:
-                self._seed(conn)
+                try:
+                    self._seed(conn)
+                except db.IntegrityError:
+                    pass  # another server added the same activities a moment ago
 
     def _seed(self, conn):
         for cat in DEFAULT_CATALOGUE:
@@ -541,7 +532,7 @@ class ExerciseStore:
                 if cur.rowcount == 0:
                     raise NotFound('Category not found.')
                 return category_id
-        except sqlite3.IntegrityError:
+        except db.IntegrityError:
             raise ValidationError([f'A category named "{name}" already exists.']) from None
 
     def save_activity(self, category_id, name, met_light, met_moderate, met_vigorous, supports_distance=False,
@@ -583,7 +574,7 @@ class ExerciseStore:
                 if cur.rowcount == 0:
                     raise NotFound('Activity not found.')
                 return activity_id
-        except sqlite3.IntegrityError:
+        except db.IntegrityError:
             raise ValidationError([f'"{name}" already exists in this category, or the category is invalid.']) from None
 
     # ---- logs ----------------------------------------------------------------
