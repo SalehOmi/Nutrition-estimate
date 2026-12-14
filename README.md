@@ -121,3 +121,4 @@ Open **Exercise** in the sidebar (or **🏃 EXERCISE** on the dashboard) to log 
 
 `tests/test_exercise.py` covers the calculations, validation, per-user access, CRUD, aggregation and goals. `tests/test_app.py` drives the real Streamlit pages with Streamlit's AppTest. Each test uses its own temporary database.
 # Nutrition-estimate
+# Nutrition-estimate
