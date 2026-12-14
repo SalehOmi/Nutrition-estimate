@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Barcode scanner</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;display:flow-root;padding-bottom:6px;font-family:'DM Sans','Source Sans Pro',sans-serif;color:#292c3d;background:transparent}
+#view{position:relative;width:100%;max-width:520px;margin:0 auto;aspect-ratio:4/3;background:#292c3d;border-radius:13px;overflow:hidden}
+#view[hidden],#retry[hidden]{display:none}
+video{width:100%;height:100%;object-fit:cover;display:block}
+#guide{position:absolute;inset:28% 10%;border:3px solid #fff;border-radius:12px;box-shadow:0 0 0 999px rgba(41,44,61,.45)}
+#status{max-width:520px;margin:.6rem auto 0;text-align:center;font-size:.95rem;line-height:1.5}
+#status.error{background:#fdecea;color:#8c1d18;border-radius:10px;padding:.8rem 1rem;text-align:left}
+#status.ok{color:#00645f;font-weight:700}
+#retry{display:block;margin:.7rem auto .2rem;padding:.55rem 1.2rem;border:0;border-radius:9px;background:#00645f;color:#fff;font:700 .95rem 'DM Sans',sans-serif;cursor:pointer}
+</style>
+</head>
+<body>
+<div id="view"><video id="video" muted playsinline></video><div id="guide"></div></div>
+<div id="status" role="status" aria-live="polite"></div>
+<button id="retry" type="button" hidden>Try camera again</button>
+<script src="zxing-browser.min.js"></script>
+<script>
+// Minimal Streamlit component protocol, so no build step is needed.
+const send = (type, data) => window.parent.postMessage({isStreamlitMessage: true, type, ...data}, '*');
+const view = document.getElementById('view'), video = document.getElementById('video');
+const statusBox = document.getElementById('status'), retry = document.getElementById('retry');
+const resize = () => send('streamlit:setFrameHeight', {height: Math.ceil(document.body.getBoundingClientRect().height) + 4});
+
+function show(text, kind = '') {
+  statusBox.textContent = text;
+  statusBox.className = kind;
+  view.hidden = kind === 'error';
+  retry.hidden = kind !== 'error';
+  resize();
+}
+
+function explain(error) {
+  switch (error && error.name) {
+    case 'NotAllowedError':
+    case 'SecurityError':
+      return 'Camera access is blocked. Allow the camera for this site in your browser’s address bar, then try again. You can also type the barcode below.';
+    case 'NotFoundError':
+    case 'OverconstrainedError':
+      return 'No camera was found on this device. Type the barcode below instead.';
+    case 'NotReadableError':
+    case 'AbortError':
+      return 'The camera is being used by another app. Close that app and try again, or type the barcode below.';
+    default:
+      return 'The camera could not be started. Try again, or type the barcode below.';
+  }
+}
+
+async function start() {
+  if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    show('The browser only allows the camera on https:// pages or on localhost. Type the barcode below instead.', 'error');
+    return;
+  }
+  show('Starting the camera… choose “Allow” if your browser asks.');
+  try {
+    const {BrowserMultiFormatReader, BarcodeFormat} = ZXingBrowser;
+    const TRY_HARDER = 3;  // ZXing DecodeHintType.TRY_HARDER; the enum is not exported by this bundle
+    const reader = new BrowserMultiFormatReader(new Map([[TRY_HARDER, true]]), {delayBetweenScanAttempts: 120, delayBetweenScanSuccess: 120});
+    reader.possibleFormats = [BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A, BarcodeFormat.CODE_128];
+    let last = null, done = false;
+    // Called with every code either reader sees.
+    const found = (code, format, stop) => {
+      if (done) return;
+      // Code 128 is also used for batch numbers and the like: only accept plain product numbers.
+      if (format === 'CODE_128' && !/^\d{8,14}$/.test(code)) return;
+      if (code !== last) { last = code; return; }  // two equal reads in a row guard against misreads
+      done = true;
+      stop();
+      show('Barcode found: ' + code, 'ok');
+      send('streamlit:setComponentValue', {value: {code, format}, dataType: 'json'});
+    };
+    const camera = await reader.decodeFromConstraints(
+      {audio: false, video: {facingMode: {ideal: 'environment'}, width: {ideal: 1280}, height: {ideal: 720}}},
+      video,
+      (result, _error, controls) => {
+        if (result) found(result.getText(), BarcodeFormat[result.getBarcodeFormat()], () => controls.stop());
+      });
+    if (done) return;
+    show('Hold the barcode inside the frame.');
+    setTimeout(() => {
+      if (!done) show('Not reading? Press the packet flat, hold it 15–25 cm away so it is sharp, and avoid shine from lights. You can also type the number below.');
+    }, 8000);
+    // Chrome has its own reader, which also reads tilted, sideways and slightly blurred barcodes. Others use only ZXing.
+    if ('BarcodeDetector' in window && (await BarcodeDetector.getSupportedFormats()).includes('ean_13')) {
+      const detector = new BarcodeDetector({formats: ['ean_13', 'ean_8', 'code_128']});
+      while (!done && video.srcObject) {
+        const codes = await detector.detect(video).catch(() => []);
+        const best = codes.find(c => c.format !== 'code_128') || codes[0];  // prefer the standard product barcode
+        if (best) found(best.rawValue, best.format.toUpperCase(), () => camera.stop());
+        await new Promise(next => setTimeout(next, 120));
+      }
+    }
+  } catch (error) {
+    show(explain(error), 'error');
+  }
+}
+
+retry.addEventListener('click', start);
+// Closing the panel removes this frame: switch the camera off right away.
+window.addEventListener('pagehide', () => {
+  if (video.srcObject) video.srcObject.getTracks().forEach(track => track.stop());
+});
+window.addEventListener('resize', resize);
+send('streamlit:componentReady', {apiVersion: 1});
+start();
+</script>
+</body>
+</html>

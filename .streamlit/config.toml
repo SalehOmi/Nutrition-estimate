@@ -1,0 +1,16 @@
+[theme]
+base = "light"
+primaryColor = "#00645f"
+backgroundColor = "#fcfbf7"
+secondaryBackgroundColor = "#ffffff"
+textColor = "#292c3d"
+font = "sans serif"
+
+[server]
+# false = open the app in the browser automatically
+headless = false
+# Do not stop and ask for an email on the first run
+showEmailPrompt = false
+
+[browser]
+gatherUsageStats = false

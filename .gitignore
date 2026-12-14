@@ -1,0 +1,11 @@
+__pycache__/
+.pytest_cache/
+.DS_Store
+*.zip
+data/*.db
+dataset/
+training/data/
+training/runs/
+training/*.pt
+training/train_log.txt
+Salon_Dataset_200.xlsx
